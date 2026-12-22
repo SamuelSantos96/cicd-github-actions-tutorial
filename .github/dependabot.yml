@@ -1,0 +1,15 @@
+# Keeps npm packages and GitHub Actions versions up to date
+# by opening a pull request every week. Each PR goes through CI.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      dev-dependencies:
+        dependency-type: development
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
