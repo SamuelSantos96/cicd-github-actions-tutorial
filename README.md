@@ -1,7 +1,7 @@
 # CI/CD with GitHub Actions: A Hands-On Tutorial
 
-[![CI](https://github.com/YOUR_USERNAME/cicd-github-actions-tutorial/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_USERNAME/cicd-github-actions-tutorial/actions/workflows/ci.yml)
-[![CD](https://github.com/YOUR_USERNAME/cicd-github-actions-tutorial/actions/workflows/cd.yml/badge.svg)](https://github.com/YOUR_USERNAME/cicd-github-actions-tutorial/actions/workflows/cd.yml)
+[![CI](https://github.com/SamuelSantos96/cicd-github-actions-tutorial/actions/workflows/ci.yml/badge.svg)](https://github.com/SamuelSantos96/cicd-github-actions-tutorial/actions/workflows/ci.yml)
+[![CD](https://github.com/SamuelSantos96/cicd-github-actions-tutorial/actions/workflows/cd.yml/badge.svg)](https://github.com/SamuelSantos96/cicd-github-actions-tutorial/actions/workflows/cd.yml)
 
 A practical, step-by-step guide to building a **CI/CD pipeline with GitHub Actions**, using a small TypeScript/Node.js REST API as the example project.
 
