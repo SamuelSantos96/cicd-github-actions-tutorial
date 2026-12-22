@@ -3,6 +3,8 @@
 [![CI](https://github.com/SamuelSantos96/cicd-github-actions-tutorial/actions/workflows/ci.yml/badge.svg)](https://github.com/SamuelSantos96/cicd-github-actions-tutorial/actions/workflows/ci.yml)
 [![CD](https://github.com/SamuelSantos96/cicd-github-actions-tutorial/actions/workflows/cd.yml/badge.svg)](https://github.com/SamuelSantos96/cicd-github-actions-tutorial/actions/workflows/cd.yml)
 
+**Live demo:** https://cicd-github-actions-tutorial.onrender.com/health
+
 A practical, step-by-step guide to building a **CI/CD pipeline with GitHub Actions**, using a small TypeScript/Node.js REST API as the example project.
 
 By the end you will have a pipeline that **lints, type-checks, tests, audits, builds, packages a Docker image, deploys to staging, waits for approval and deploys to production**, all triggered by a `git push`.
