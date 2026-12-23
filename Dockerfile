@@ -15,8 +15,6 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json ./
 
-ARG APP_VERSION=dev
-ENV APP_VERSION=${APP_VERSION}
 EXPOSE 3000
 
 # Run as the unprivileged "node" user that ships with the image.

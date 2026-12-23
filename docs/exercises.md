@@ -32,25 +32,25 @@ In `ci.yml`, add a new Node version to `matrix.node`.
 
 ## 5. Release your first version
 
-Create the `staging` and `production` environments and add yourself as a required reviewer on `production` (see Lesson 4). Then:
+Set up the `production` environment with yourself as a required reviewer and the `RENDER_DEPLOY_HOOK_URL` secret (see Lesson 4 and section 11 of the README). Then:
 
 ```bash
 npm version minor
 git push --follow-tags
 ```
 
-**Expected:** the CD workflow runs CI, pushes a Docker image to GHCR (visible under **Packages** on your profile), deploys to staging and waits for your approval before production.
+**Expected:** the CD workflow runs CI, pushes a Docker image to GHCR (visible under **Packages** on your profile), tests the image, waits for your approval and deploys to Render. The final job only passes once `/health` reports the new version.
 
 ## 6. Make the smoke test fail
 
 On a branch, change the `/health` route in `src/infrastructure/http/app.ts` to `/healthz`. Run the CD workflow manually from that branch (Actions → CD → Run workflow).
 
-**Expected:** CI passes, the image is built, but `Deploy to staging` fails at the smoke test, so production is never reached. This is a safeguard catching a problem that tests did not.
+**Expected:** CI passes, the image is built, but `Test Docker image` fails at the smoke test, so production is never reached. This is a safeguard catching a problem that tests did not.
 
 ## 7. Add a new job (challenge)
 
 Add an `e2e` job to `ci.yml` that builds the Docker image, runs it and checks that `POST /tasks` returns `201`. Make `build` depend on it.
 
-## 8. Deploy for real (challenge)
+## 8. Add a staging environment (challenge)
 
-Pick a free platform (Render, Railway, Fly.io or a small VPS) and replace the demo deploy steps in `cd.yml`, as described in section 11 of the README. Store credentials as environment secrets.
+Create a second Render service (for example `cicd-github-actions-tutorial-staging`), a `staging` environment in GitHub with its own deploy hook secret, and a `deploy-staging` job that runs before `deploy-production`. Production should only start if staging passes its smoke test.
