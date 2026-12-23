@@ -7,7 +7,7 @@
 
 A practical, step-by-step guide to building a **CI/CD pipeline with GitHub Actions**, using a small TypeScript/Node.js REST API as the example project.
 
-By the end you will have a pipeline that **lints, type-checks, tests, audits, builds, packages a Docker image, deploys to staging, waits for approval and deploys to production**, all triggered by a `git push`.
+By the end you will have a pipeline that **lints, type-checks, tests, audits, builds, packages and tests a Docker image, waits for approval and deploys to production on [Render](https://render.com)**, all triggered by a `git push`.
 
 ```
  push / PR ──► CI ──────────────────────────────────────────────┐
@@ -15,8 +15,8 @@ By the end you will have a pipeline that **lints, type-checks, tests, audits, bu
               ├─ Tests on Node 22 and 24 (coverage gate ≥ 80%)  ├─► Build
               └─ Dependency audit (security gate)               │
                                                                 ┘
- tag v1.2.3 ──► CD ──► CI (reused) ──► Docker image (GHCR) ──► Staging ──► 🔒 approval ──► Production
-                                                              smoke test               smoke test
+ tag v1.2.3 ──► CD ──► CI (reused) ──► Docker image (GHCR) ──► Test image ──► 🔒 approval ──► Render
+                                                              smoke test                   smoke test
 ```
 
 ---
@@ -33,7 +33,7 @@ By the end you will have a pipeline that **lints, type-checks, tests, audits, bu
 8. [Lesson 4: Environments and manual approval](#8-lesson-4-environments-and-manual-approval)
 9. [Lesson 5: Protecting the main branch](#9-lesson-5-protecting-the-main-branch)
 10. [Releasing a new version](#10-releasing-a-new-version)
-11. [Deploying for real](#11-deploying-for-real)
+11. [Deploying to Render](#11-deploying-to-render)
 12. [Good practices checklist](#12-good-practices-checklist)
 13. [Troubleshooting](#13-troubleshooting)
 
@@ -222,19 +222,20 @@ Open [`.github/workflows/cd.yml`](.github/workflows/cd.yml). It runs when you pu
 
    The image is tagged with the version (`1.0.0`) and `latest`. The [`Dockerfile`](Dockerfile) uses a **multi-stage build**: it compiles in one stage and copies only the compiled code and production dependencies into a small final image that runs as a non-root user.
 
-3. **Deploy to staging**, then **smoke test** `/health`. If the check fails, the pipeline stops before production.
+3. **Test the image.** The `test-image` job runs the container on the runner and **smoke tests** `/health`. If the image does not start, the pipeline stops before production.
 
-> In this tutorial the "deploy" runs the container on the runner itself, so the whole pipeline works with no external account. See [Deploying for real](#11-deploying-for-real) to point it at a real server.
+4. **Deploy to Render.** After approval (Lesson 4), the `deploy-production` job calls a Render **deploy hook**, then polls the live `/health` endpoint until it reports the new version. The version comes from `package.json`, so the smoke test proves the new release is really live, not just that the old one is still answering.
 
 ## 8. Lesson 4: Environments and manual approval
 
 GitHub **environments** let you add protection rules and secrets per stage.
 
-1. Go to **Settings → Environments** and create `staging` and `production`.
-2. In `production`, enable **Required reviewers** and add yourself.
-3. Optionally, under **Deployment branches and tags**, allow only tags matching `v*`.
+1. Go to **Settings → Environments** and create `production`.
+2. Enable **Required reviewers** and add yourself.
+3. Under **Environment secrets**, add `RENDER_DEPLOY_HOOK_URL` (see [Deploying to Render](#11-deploying-to-render)).
+4. Optionally, under **Deployment branches and tags**, allow only tags matching `v*`.
 
-Now, when the CD workflow reaches `deploy-production`, it **pauses** until a reviewer clicks **Review deployments → Approve**. This is the manual gate between staging and production.
+Now, when the CD workflow reaches `deploy-production`, it **pauses** until a reviewer clicks **Review deployments → Approve**. This is the manual gate before production. Secrets stored in an environment are only available to jobs that use it.
 
 ## 9. Lesson 5: Protecting the main branch
 
@@ -263,15 +264,36 @@ npm version patch          # 1.0.0 -> 1.0.1, creates a commit and a v1.0.1 tag
 git push --follow-tags     # pushes the commit and the tag, which starts CD
 ```
 
-Then watch it in the **Actions** tab: CI → Docker image → staging → approval → production.
+Then watch it in the **Actions** tab: CI → Docker image → test image → approval → Render → smoke test.
 
-**Rolling back:** redeploy a previous image tag (for example `1.0.0`), or run the CD workflow from an earlier tag.
+**Rolling back:** in the Render dashboard, open **Events** and click **Rollback** on a previous deploy, or revert the commit and release a new version.
 
-## 11. Deploying for real
+## 11. Deploying to Render
 
-Replace the **Deploy container** steps in `cd.yml` with your platform. Store credentials as **environment secrets** (Settings → Environments → _env_ → Secrets).
+The live demo runs on Render's free plan, using the `Dockerfile`.
 
-**A VPS over SSH:**
+**1. Create the service**
+
+In Render, create a **Web Service** from this repository with:
+
+| Setting           | Value                                    |
+| ----------------- | ---------------------------------------- |
+| Language          | Docker                                   |
+| Branch            | `main`                                   |
+| Region            | Frankfurt (EU Central)                   |
+| Instance type     | Free                                     |
+| Health Check Path | `/health`                                |
+| Auto-Deploy       | **Off** (GitHub Actions deploys instead) |
+
+Do not set `PORT`: Render provides it and the app reads it.
+
+**2. Connect GitHub Actions to Render**
+
+1. In Render, open the service → **Settings → Deploy Hook** and copy the URL. Treat it as a password: anyone with it can trigger a deploy.
+2. In GitHub, open **Settings → Environments → production → Add environment secret**, name it `RENDER_DEPLOY_HOOK_URL` and paste the URL.
+3. If your service has a different URL, change `APP_URL` at the top of `cd.yml`.
+
+**Other platforms:** replace the **Trigger Render deploy** step. For example, a VPS over SSH:
 
 ```yaml
 - name: Deploy over SSH
@@ -281,18 +303,10 @@ Replace the **Deploy container** steps in `cd.yml` with your platform. Store cre
     username: ${{ secrets.SSH_USER }}
     key: ${{ secrets.SSH_KEY }}
     script: |
-      docker pull ${{ needs.docker.outputs.image }}:${{ needs.docker.outputs.version }}
+      docker pull ${{ needs.docker.outputs.image }}:${{ needs.docker.outputs.tag }}
       docker rm -f app || true
-      docker run -d --name app -p 80:3000 ${{ needs.docker.outputs.image }}:${{ needs.docker.outputs.version }}
+      docker run -d --name app -p 80:3000 ${{ needs.docker.outputs.image }}:${{ needs.docker.outputs.tag }}
 ```
-
-**Render, Railway or similar:** trigger a deploy hook stored as a secret:
-
-```yaml
-- run: curl -fsS -X POST "${{ secrets.DEPLOY_HOOK_URL }}"
-```
-
-Then point the smoke test at the real URL (for example `https://staging.example.com/health`).
 
 ## 12. Good practices checklist
 
@@ -303,21 +317,23 @@ Then point the smoke test at the real URL (for example `https://staging.example.
 - [x] `concurrency` to cancel outdated CI runs and avoid parallel deploys
 - [x] Coverage and security gates
 - [x] Reuse CI inside CD (`workflow_call`) instead of duplicating steps
-- [x] Build the artifact once, deploy the same image to every environment
-- [x] Smoke test after every deploy
+- [x] Test the Docker image before it reaches production
+- [x] Smoke test the live service after every deploy, checking the version
 - [x] Manual approval before production
 - [x] Secrets in GitHub, never in the code
 - [x] Dependabot for dependency and action updates
 
 ## 13. Troubleshooting
 
-| Problem                                    | Fix                                                                       |
-| ------------------------------------------ | ------------------------------------------------------------------------- |
-| `npm ci` fails: lock file out of sync      | Run `npm install` locally and commit `package-lock.json`                  |
-| `format:check` fails                       | Run `npm run format` and commit                                           |
-| Push to GHCR is denied                     | Settings → Actions → General → Workflow permissions → **Read and write**  |
-| Production job never starts                | It is waiting for approval: open the run and click **Review deployments** |
-| Status checks missing in branch protection | Let CI run once on `main`, then search for them again                     |
+| Problem                                       | Fix                                                                                                       |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `npm ci` fails: lock file out of sync         | Run `npm install` locally and commit `package-lock.json`                                                  |
+| `format:check` fails                          | Run `npm run format` and commit                                                                           |
+| Push to GHCR is denied                        | Settings → Actions → General → Workflow permissions → **Read and write**                                  |
+| Production job never starts                   | It is waiting for approval: open the run and click **Review deployments**                                 |
+| `Add the RENDER_DEPLOY_HOOK_URL secret` error | Add the secret to the `production` environment (section 11)                                               |
+| Render smoke test times out                   | Check the deploy logs in Render. On the free plan, the first request after idling can take up to a minute |
+| Status checks missing in branch protection    | Let CI run once on `main`, then search for them again                                                     |
 
 To get more logs, re-run a failed job with **Enable debug logging**.
 
