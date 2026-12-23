@@ -1,6 +1,6 @@
 {
   "name": "cicd-github-actions-tutorial",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A hands-on tutorial for CI/CD pipelines with GitHub Actions, using a small TypeScript/Node.js API.",
   "main": "dist/server.js",
   "scripts": {
